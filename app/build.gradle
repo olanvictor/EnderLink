@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'com.olan.enderlink'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.olan.enderlink'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0-alpha.1'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
+    }
+    signingConfigs {
+        if (System.getenv('ENDERLINK_KEYSTORE')) {
+            release {
+                storeFile file(System.getenv('ENDERLINK_KEYSTORE'))
+                storePassword System.getenv('ENDERLINK_STORE_PASSWORD')
+                keyAlias System.getenv('ENDERLINK_KEY_ALIAS')
+                keyPassword System.getenv('ENDERLINK_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release { if (System.getenv('ENDERLINK_KEYSTORE')) signingConfig signingConfigs.release }
+    }
+    packagingOptions { jniLibs { useLegacyPackaging true; keepDebugSymbols += ['**/libendernet.so'] } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildFeatures { buildConfig true }
+}

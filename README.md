@@ -1,0 +1,38 @@
+# EnderLink · O.L.A.N. Studio
+
+Android nativo, gratuito, sem publicidade, sem cadastro. Alpha de engenharia 0.1.0-alpha.1.
+
+**Estado:** projeto-fonte inicial, não APK pré-compilado. O ambiente de geração não possui Android SDK/Gradle/NDK e está sem acesso DNS externo. Não foi realizado build Android, integração binária Go, teste físico ou login em Minecraft. Não distribuir como produto funcional confirmado.
+
+## Como obter o APK experimental sem Android Studio
+
+1. Extraia o ZIP em `D:\EnderLink`. Instale GitHub CLI (`winget install --id GitHub.cli -e`) se necessário e abra PowerShell.
+2. Se quiser publicar o código publicamente na conta olanvictor, execute `powershell -ExecutionPolicy Bypass -File .\scripts\publicar.ps1` a partir dessa pasta. O script cria um repositório novo, não sobrescreve outro. Alternativamente crie o repositório manualmente e envie os arquivos incluindo `.github`.
+3. No GitHub, abra **Actions > Android alpha**. O push em main dispara testes, build do motor e do APK debug. Se necessário use Run workflow. Só se todos os passos passarem, baixe o artefato `EnderLink-debug` e extraia `app-debug.apk`.
+4. Instale via ADB (`adb install -r .\app-debug.apk`) ou abra o APK no celular. O debug é descartável: cada runner pode gerar uma chave debug diferente. Não é o canal de atualização permanente.
+5. O build com Android SDK 35, Gradle 8.9, JDK 17, NDK 27.2 e Go 1.25 inclui o core experimental. Em Android Studio, sem executar o script do core em Linux/WSL, apenas o modo legado estará disponível.
+
+## Funcionalidades presentes no código
+- Interface Java Android nativa (sem WebView, sem Electron), tema grafite e lavanda, seleção PS4/PS5/Xbox/Switch, nome/endereço/porta, favoritos e histórico de tentativas, logs e diagnóstico.
+- Diagnóstico DNS, GET HTTPS/HTTP `/v1/join` e ping RakNet UDP; tempo HTTP não é ping de jogo; não responde não equivale a servidor offline.
+- Modo RakNet legado: responde descoberta UDP e retransmite datagramas com sessões limitadas, apenas IPv4/sub-rede Wi-Fi. Não garante autenticação ou compatibilidade do protocolo. O celular precisa continuar ligado. Minecraft atual 26.60+ não usa esse transporte para jogar.
+- Modo NetherNet: serviço Android inicia binário experimental compilado do NetherNetProxy MIT, commit d8927a98f1a099be41f270e050588ffe7c7c3ffe (v0.1.0). O nome cadastrado é rótulo local; a LAN NetherNet anuncia o nome real do destino. O projeto upstream utiliza HTTP para consultar o destino e templates de versão 26.60/26.66; HTTPS-only e 26.70 não são garantidos. O modo não promete contornar os requisitos TLS do console. O próprio servidor precisa receber a segunda conexão e validar a identidade. Sem DNS modificado, sem contas auxiliares.
+- O gateway roda em foreground service, para se trocar a rede, não abre portas no roteador. Use somente Wi-Fi privado confiável; o core upstream pode escutar todas as interfaces (revisar isolamento antes de release). A escolha do console é informativa nesta alpha: não há motor específico por fabricante.
+- Atualizador consulta releases públicos diariamente (JobScheduler, sem horário exato; após abrir o app) e manualmente; respeita opção de pré-release. Baixa só mediante ação do usuário, checa tamanho, SHA-256 fornecido pela API GitHub, package ID, versionCode e certificado do APK, e usa PackageInstaller com confirmação do Android. Não é instalação silenciosa. Sem download automático nesta versão.
+
+## Publicação assinada permanente
+Gere uma chave sua, offline, e mantenha backup seguro (`keytool -genkeypair -v -keystore EnderLink-release.jks -alias enderlink -keyalg RSA -keysize 3072 -validity 10000`). Nunca inclua a chave no Git. Configure secrets do repo: `ENDERLINK_KEYSTORE_B64`, `ENDERLINK_STORE_PASSWORD`, `ENDERLINK_KEY_ALIAS`, `ENDERLINK_KEY_PASSWORD`. Para obter base64 local: `[Convert]::ToBase64String([IO.File]::ReadAllBytes('CAMINHO_COMPLETO_DO_JKS'))` (não cole em chat, só no secret). A versão debug não atualiza para a release de outra assinatura; desinstalação de debug perde dados locais.
+
+Aumente `versionCode` e `versionName` em `app/build.gradle` a cada versão. Faça commit, crie tag `v0.1.0-alpha.1`, envie. O workflow gera APK assinado, manifesto `EnderLink-vcN.json` e SHA256SUMS, verifica assinatura e cria **release rascunho** marcada pré-release. Revise logs, licenças transitivas, teste celular/console e só então publique manualmente. O atualizador requer os assets `EnderLink.apk` e `EnderLink-vcN.json`, digest `sha256:` na API e a mesma chave. Usuários alpha devem ativar versões experimentais.
+
+## Testes
+`bash scripts/test-core.sh` executa testes JVM sem Android. `scripts/build-core.sh` também executa testes upstream antes de cross-compilar (ainda não executado aqui). Ver `docs/TESTES.md` para hardware. Sem alterações no Nexus SMP; use IP e porta reais da alocação Geyser, não porta Java.
+
+## Fontes e licenças
+- https://github.com/FlowLabsWorks/NetherNetProxy/tree/d8927a98f1a099be41f270e050588ffe7c7c3ffe (MIT; build copia licença no APK e lista dependências). Licenças transitivas precisam de revisão/inclusão antes de publicação pública do APK.
+- https://geysermc.org/blog/preparing-for-nethernet/
+- https://github.com/GeyserMC/Geyser/issues/6973 e /6993 (problemas 26.70/HTTPS).
+- https://developer.android.com/reference/android/content/pm/PackageInstaller
+- https://docs.github.com/en/rest/releases/releases
+
+EnderLink não é afiliado à Mojang, Microsoft, Nintendo ou Sony. Nome comercial provisório (existem outros projetos EnderLink). A publicação do código-fonte não estabelece registro de marca. Licença do código próprio a definir pelo titular antes da distribuição pública definitiva.

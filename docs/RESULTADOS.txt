@@ -1,0 +1,36 @@
+PASS host normalized
+PASS platform PS4
+PASS platform PS5
+PASS platform Xbox
+PASS platform Switch
+PASS reject host https://x.com
+PASS reject host x.com:123
+PASS reject host -foo.com
+PASS reject host 256.1.1.1
+PASS reject host 
+PASS reject host a..b
+PASS reject host a/b
+PASS reject port 0
+PASS reject port 65536
+PASS reject port abc
+PASS reject port -1
+PASS reject injected MOTD delimiter
+PASS ping format
+PASS invalid magic rejected
+PASS pong round trip
+PASS reject unmatched pong
+PASS reject truncated pong
+PASS custom LAN name
+PASS version marker
+PASS invalid version marker
+PASS release asset allowed
+PASS external asset blocked
+PASS HTTP update blocked
+PASS invalid hash rejected
+PASS known SHA-256
+PASS UDP real status against mock
+PASS LAN UDP discovery
+Sess?o UDP local iniciada (login n?o confirmado).
+PASS UDP relay bytes round trip
+PASS UDP relay bytes round trip
+TOTAL: 34 assertions passed; mock UDP only, not Minecraft login.

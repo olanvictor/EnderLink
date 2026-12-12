@@ -1,0 +1,11 @@
+.gradle/
+**/build/
+local.properties
+.idea/
+*.jks
+*.keystore
+*.apk
+*.p12
+app/src/main/jniLibs/
+app/src/main/assets/upstream/
+.test-build/
