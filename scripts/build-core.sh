@@ -5,7 +5,7 @@ NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
 : "${NDK:?Defina ANDROID_NDK_HOME}"
 BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 UP=$(mktemp -d); trap 'rm -rf "$UP"' EXIT
-SHA=d8927a98f1a099be41f270e050588ffe7c7c3ffe
+SHA=2dd77a2c34402c264b5da4b495ce7adc0a32b390
 git -C "$UP" init -q
 git -C "$UP" fetch --depth 1 https://github.com/FlowLabsWorks/NetherNetProxy.git "$SHA"
 git -C "$UP" checkout -q --detach FETCH_HEAD
