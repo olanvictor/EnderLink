@@ -1,8 +1,8 @@
 # EnderLink · O.L.A.N. Studio
 
-Android nativo, gratuito, sem publicidade, sem cadastro. Versão experimental 0.1.0-alpha.4.
+Android nativo, gratuito, sem publicidade, sem cadastro. Versão experimental 0.1.0-alpha.5.
 
-**Estado:** Alpha 3 validada em um Moto G22 com Minecraft Bedrock Windows 26.70 e servidor Geyser/Floodgate. Alpha 4 acrescenta diagnóstico e apoio voluntário; precisa de teste físico antes da publicação. Compatibilidade com consoles e reconexão repetida ainda não confirmadas.
+**Estado:** Alpha 3 validada em um Moto G22 com Minecraft Bedrock Windows 26.70 e servidor Geyser/Floodgate. Alpha 4 acrescenta diagnóstico e apoio voluntário. Alpha 3 também enviou a transferência em um PS5 real, mas a conexão remota falhou (Door / InitialConnection-115). Alpha 5 prepara sinalização HTTPS e amplia o prazo de transferência; precisa de teste físico antes da publicação. Gameplay nos consoles e reconexão repetida ainda não confirmados.
 
 ## Como obter o APK experimental sem Android Studio
 
@@ -16,14 +16,14 @@ Android nativo, gratuito, sem publicidade, sem cadastro. Versão experimental 0.
 - Interface Java Android nativa (sem WebView, sem Electron), tema grafite e lavanda, seleção informativa PS4/PS5/Xbox/Switch, nome/endereço/porta, favoritos e histórico de tentativas, logs e diagnóstico.
 - Diagnóstico DNS, GET HTTPS/HTTP `/v1/join` e ping RakNet UDP; tempo HTTP não é ping de jogo; não responde não equivale a servidor offline.
 - Modo RakNet legado: responde descoberta UDP e retransmite datagramas com sessões limitadas, apenas IPv4/sub-rede Wi-Fi. Não garante autenticação ou compatibilidade do protocolo. O celular precisa continuar ligado. Minecraft atual 26.60+ não usa esse transporte para jogar.
-- Modo NetherNet: serviço Android inicia binário experimental compilado do NetherNetProxy MIT, commit 2dd77a2c34402c264b5da4b495ce7adc0a32b390 (v0.2.1), com adaptação IPv4 para Android. O nome cadastrado é rótulo local; a LAN NetherNet anuncia o nome real do destino. A consulta do destino pelo gateway usa HTTP nesta versão; suporte a servidores HTTPS-only ainda não implementado. O modo não promete contornar os requisitos TLS do console. O próprio servidor precisa receber a segunda conexão e validar a identidade. Sem DNS modificado, sem contas auxiliares.
+- Modo NetherNet: serviço Android inicia binário experimental compilado do NetherNetProxy MIT, commit 2dd77a2c34402c264b5da4b495ce7adc0a32b390 (v0.2.1), com adaptação IPv4 para Android. O nome cadastrado é rótulo local; a LAN NetherNet anuncia o nome real do destino. A consulta do destino pelo gateway suporta Auto (HTTPS primeiro, HTTP como alternativa explícita nos logs), HTTPS obrigatório ou HTTP. A verificação de certificado e hostname permanece ativa; o servidor precisa de certificado confiável para clientes que exigem HTTPS. O modo Auto não ignora erros de certificado reconhecidos. A preferência é global e aplica na próxima inicialização do gateway. O modo não promete contornar os requisitos TLS do console. O próprio servidor precisa receber a segunda conexão e validar a identidade. Sem DNS modificado, sem contas auxiliares.
 - O gateway roda em foreground service, para se trocar a rede, não abre portas no roteador. Use somente Wi-Fi privado confiável; o core upstream pode escutar todas as interfaces (revisar isolamento antes de release). A escolha do console é informativa nesta alpha: não há motor específico por fabricante.
 - Atualizador consulta releases públicos diariamente (JobScheduler, sem horário exato; após abrir o app) e manualmente; respeita opção de pré-release. Baixa só mediante ação do usuário, checa tamanho, SHA-256 fornecido pela API GitHub, package ID, versionCode e certificado do APK, e usa PackageInstaller com confirmação do Android. Não é instalação silenciosa. Sem download automático nesta versão.
 
 ## Publicação assinada permanente
 Gere uma chave sua, offline, e mantenha backup seguro (`keytool -genkeypair -v -keystore EnderLink-release.jks -alias enderlink -keyalg RSA -keysize 3072 -validity 10000`). Nunca inclua a chave no Git. Configure secrets do repo: `ENDERLINK_KEYSTORE_B64`, `ENDERLINK_STORE_PASSWORD`, `ENDERLINK_KEY_ALIAS`, `ENDERLINK_KEY_PASSWORD`. Para obter base64 local: `[Convert]::ToBase64String([IO.File]::ReadAllBytes('CAMINHO_COMPLETO_DO_JKS'))` (não cole em chat, só no secret). A versão debug não atualiza para a release de outra assinatura; desinstalação de debug perde dados locais.
 
-Aumente `versionCode` e `versionName` em `app/build.gradle` a cada versão. Faça commit, crie tag `v0.1.0-alpha.4`, envie. O workflow gera APK assinado, manifesto `EnderLink-vcN.json` e SHA256SUMS, verifica assinatura e cria **release rascunho** marcada pré-release. Revise logs, licenças transitivas, teste celular/console e só então publique manualmente. O atualizador requer os assets `EnderLink.apk` e `EnderLink-vcN.json`, digest `sha256:` na API e a mesma chave. Usuários alpha devem ativar versões experimentais.
+Aumente `versionCode` e `versionName` em `app/build.gradle` a cada versão. Faça commit, crie tag `v0.1.0-alpha.5`, envie. O workflow gera APK assinado, manifesto `EnderLink-vcN.json` e SHA256SUMS, verifica assinatura e cria **release rascunho** marcada pré-release. Revise logs, licenças transitivas, teste celular/console e só então publique manualmente. O atualizador requer os assets `EnderLink.apk` e `EnderLink-vcN.json`, digest `sha256:` na API e a mesma chave. Usuários alpha devem ativar versões experimentais.
 
 ## Testes
 `bash scripts/test-core.sh` executa testes JVM sem Android. `scripts/build-core.sh` também executa testes upstream antes de cross-compilar. Ver `docs/TESTES.md` para hardware. Sem alterações no Nexus SMP; use IP e porta reais da alocação Geyser, não porta Java.
@@ -40,3 +40,7 @@ EnderLink não é afiliado à Mojang, Microsoft, Nintendo ou Sony. Nome comercia
 ## Apoio voluntário
 
 Veja [Apoie o EnderLink](SUPPORT.md). Nenhum pagamento é necessário e ainda não há canal financeiro oficial.
+
+## Diagnóstico de reconexão
+
+Alpha 5 amplia o timeout da sessão virtual de 45 para 90 segundos para clientes lentos. Não é uma correção confirmada de reconexão. Ative logs avançados antes de iniciar o gateway para capturar IDs e tamanhos dos pacotes. O contador de transferências não confirma autenticação ou entrada no servidor real.
