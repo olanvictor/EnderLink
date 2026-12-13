@@ -46,7 +46,7 @@ def docs():
     return max(tags, key=lambda s: tuple(map(int, s.lstrip("v").split("."))))
 
 def geyser(project):
-    data = get("https://api.geysermc.org/v2/projects/" + project + "/versions/latest/builds/latest")
+    data = get("https://download.geysermc.org/v2/projects/" + project + "/versions/latest/builds/latest")
     return str(data["version"]) + "-b" + str(data["build"])
 
 def issue(title, body):
