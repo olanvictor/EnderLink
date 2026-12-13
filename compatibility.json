@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "checked_at": "2026-12-13T02:33:56+00:00",
+  "sources": {
+    "java": {
+      "value": "26.4",
+      "ok": true
+    },
+    "bedrock": {
+      "value": "26.70",
+      "ok": true
+    },
+    "bedrock_schema": {
+      "value": "v1.26.70",
+      "ok": true
+    },
+    "nethernetproxy": {
+      "value": "v0.2.1",
+      "ok": true
+    },
+    "geyser": {
+      "value": "",
+      "ok": false
+    },
+    "floodgate": {
+      "value": "",
+      "ok": false
+    },
+    "viaversion": {
+      "value": "5.13.0",
+      "ok": true
+    }
+  },
+  "packet_scan": "alteracoes_detectadas",
+  "errors": [
+    "geyser: HTTP Error 404: Not Found",
+    "floodgate: HTTP Error 404: Not Found"
+  ]
+}
