@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "checked_at": "2026-12-13T02:33:56+00:00",
+  "checked_at": "2026-12-13T02:36:47+00:00",
   "sources": {
     "java": {
       "value": "26.4",
@@ -19,12 +19,12 @@
       "ok": true
     },
     "geyser": {
-      "value": "",
-      "ok": false
+      "value": "2.12.2-b1333",
+      "ok": true
     },
     "floodgate": {
-      "value": "",
-      "ok": false
+      "value": "2.2.5-b141",
+      "ok": true
     },
     "viaversion": {
       "value": "5.13.0",
@@ -32,8 +32,5 @@
     }
   },
   "packet_scan": "alteracoes_detectadas",
-  "errors": [
-    "geyser: HTTP Error 404: Not Found",
-    "floodgate: HTTP Error 404: Not Found"
-  ]
+  "errors": []
 }
