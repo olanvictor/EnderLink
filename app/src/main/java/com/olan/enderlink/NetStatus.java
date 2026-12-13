@@ -4,5 +4,31 @@ final class NetStatus {
     static String inspect(ServerSpec s){StringBuilder b=new StringBuilder();try{b.append("DNS: ").append(InetAddress.getByName(s.host).getHostAddress()).append('\n');}catch(Exception e){return "DNS: falhou — "+e.getClass().getSimpleName();}
         for(String scheme:new String[]{"https","http"}){HttpURLConnection c=null;long t=System.nanoTime();try{c=(HttpURLConnection)new URL(scheme+"://"+s.endpoint()+"/v1/join").openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(2500);c.setReadTimeout(2500);int code=c.getResponseCode();b.append(scheme.toUpperCase()).append(": HTTP ").append(code);if(code==200){JSONObject j=new JSONObject(new String(read(c.getInputStream(),65536),java.nio.charset.StandardCharsets.UTF_8));if(j.has("protocol")&&j.has("version")){b.append(" • NetherNet sinalização respondeu • ").append((System.nanoTime()-t)/1000000).append(" ms HTTP\nVersão: ").append(j.optString("version","—")).append(" • Jogadores: ").append(j.optString("players","—")).append('/').append(j.optString("maxPlayers","—"));}}b.append('\n');}catch(Exception e){b.append(scheme.toUpperCase()).append(": ").append(e.getClass().getSimpleName()).append('\n');}finally{if(c!=null)c.disconnect();}}
         try{RakNet.Status r=RakNet.probe(new InetSocketAddress(s.host,s.port),2000);b.append("RakNet UDP: ").append(r.ms).append(" ms • ").append(r.version).append(" • ").append(r.players);}catch(Exception e){b.append("RakNet UDP: sem resposta válida");}return b.toString();}
+    // Metadata only. Never disable certificate or hostname verification.
+    static String signaling(ServerSpec s,String mode,java.util.function.Consumer<String> log)throws IOException {
+        if ("HTTP".equals(mode)) { probeSignaling(s,"http");return "http"; }
+        try { probeSignaling(s,"https");return "https"; }
+        catch(IOException e) {
+            if ("HTTPS".equals(mode)||certificateFailure(e))throw new IOException("HTTPS indisponível ou certificado inválido: "+e.getMessage(),e);
+            log.accept("HTTPS indisponível ("+e.getClass().getSimpleName()+"); verificando HTTP sem criptografia.");
+        }
+        probeSignaling(s,"http");return "http";
+    }
+    private static boolean certificateFailure(Throwable error) {
+        for(Throwable t=error;t!=null;t=t.getCause()){
+            if(t instanceof javax.net.ssl.SSLPeerUnverifiedException||t instanceof java.security.cert.CertificateException||t instanceof java.security.cert.CertPathValidatorException)return true;
+        }
+        return false;
+    }
+    private static void probeSignaling(ServerSpec s,String scheme)throws IOException{
+        HttpURLConnection c=null;
+        try{
+            c=(HttpURLConnection)new URL(scheme+"://"+s.endpoint()+"/v1/join").openConnection();
+            c.setInstanceFollowRedirects(false);c.setConnectTimeout(3500);c.setReadTimeout(3500);
+            int code=c.getResponseCode();if(code!=200)throw new IOException(scheme.toUpperCase(java.util.Locale.ROOT)+" HTTP "+code);
+            JSONObject j=new JSONObject(new String(read(c.getInputStream(),65536),java.nio.charset.StandardCharsets.UTF_8));
+            if(j.optInt("protocol",-1)<=0||j.optString("version","").isEmpty())throw new IOException("Resposta não é uma sinalização NetherNet válida.");
+        }catch(org.json.JSONException e){throw new IOException("Resposta JSON inválida.",e);}finally{if(c!=null)c.disconnect();}
+    }
     static byte[] read(InputStream in,int limit)throws IOException{try(InputStream i=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){byte[] b=new byte[4096];int n;while((n=i.read(b))!=-1){if(out.size()+n>limit)throw new IOException("Resposta grande demais");out.write(b,0,n);}return out.toByteArray();}}
 }
