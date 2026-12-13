@@ -1,0 +1,57 @@
+name: EnderLink Protocol Watch
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: enderlink-protocol-watch
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Check pinned engine schemas
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha=$(sed -nE 's/^SHA=([0-9a-f]{40})$/\1/p' scripts/build-core.sh)
+          test -n "$sha"
+          dir="$RUNNER_TEMP/nethernet"
+          git init -q "$dir"
+          git -C "$dir" fetch --depth 1 https://github.com/FlowLabsWorks/NetherNetProxy.git "$sha"
+          git -C "$dir" checkout -q --detach FETCH_HEAD
+          if ! (cd "$dir" && go run ./tools/protocolwatch -out "$RUNNER_TEMP/findings.json"); then
+            rm -f "$RUNNER_TEMP/findings.json"
+            echo "::warning::Protocol schema comparison inconclusive"
+          fi
+      - name: Collect versions and publish public status
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/status"
+          if git ls-remote --exit-code --heads origin refs/heads/protocol-status >/dev/null; then
+            git fetch origin refs/heads/protocol-status
+            git worktree add --detach "$dir" FETCH_HEAD
+          else
+            git worktree add --detach "$dir" HEAD
+            git -C "$dir" switch --orphan protocol-status
+          fi
+          python3 scripts/protocol-watch.py "$dir/compatibility.json" "$RUNNER_TEMP/findings.json" "$RUNNER_TEMP/compatibility.json"
+          cp "$RUNNER_TEMP/compatibility.json" "$dir/compatibility.json"
+          git -C "$dir" config user.name 'github-actions[bot]'
+          git -C "$dir" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C "$dir" add compatibility.json
+          git -C "$dir" commit -m "Refresh protocol watch status"
+          git -C "$dir" push origin HEAD:refs/heads/protocol-status
+          cat "$dir/compatibility.json" >> "$GITHUB_STEP_SUMMARY"
