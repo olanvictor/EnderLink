@@ -63,6 +63,13 @@ func TestEnderLinkInvalidIP(t *testing.T) {
 }
 """)
 
+# Allow slow clients more time to initialise the transfer world.
+p = Path("cmd/nethernet-proxy/bedrock.go")
+s = p.read_text()
+old = "sessionTimeout       = 45 * time.Second"
+assert s.count(old) == 1
+p.write_text(s.replace(old, "sessionTimeout       = 90 * time.Second", 1))
+
 print("EnderLink Android ICE patch applied")
 PY
 gofmt -w cmd/nethernet-proxy/icelite.go cmd/nethernet-proxy/enderlink_test.go
