@@ -31,7 +31,7 @@ function fixture(t,{isPrivate=true}={}){
     else throw Error("Unexpected GitHub route "+path);
     return new Response(JSON.stringify(result),{status:200});
   });
-  const env={DB,GITHUB_TOKEN:"test-not-real",RATE_SECRET:"test-rate-secret",SUPPORT_REPO:"olanvictor/EnderLink-Support",STAFF_LOGIN:"olanvictor"};
+  const env={DB,GITHUB_TOKEN:"test_not_real",RATE_SECRET:"test-rate-secret",SUPPORT_REPO:"olanvictor/EnderLink-Support",STAFF_LOGIN:"olanvictor"};
   return {env,tickets,calls,comments};
 }
 const payload={id,token,title:"Erro Door",message:"Falha ao entrar.\nResposta: falsa",version:"0.1.0-alpha.7"};
