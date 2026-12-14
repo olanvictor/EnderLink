@@ -20,7 +20,7 @@ async function body(req){
 }
 async function gh(env,path,method="GET",data){
   const response=await fetch("https://api.github.com/repos/"+env.SUPPORT_REPO+path,{method,redirect:"error",headers:{"accept":"application/vnd.github+json","authorization":"Bearer "+env.GITHUB_TOKEN,"user-agent":"EnderLink-Support","x-github-api-version":"2022-11-28","content-type":"application/json"},...(data?{body:JSON.stringify(data)}:{})});
-  if(!response.ok)fail(502,"Suporte temporariamente indisponível.");
+  if(!response.ok){console.warn("EnderLink upstream HTTP",response.status);fail(502,"Suporte temporariamente indisponível.");}
   return response.json();
 }
 async function privateRepo(env){
@@ -47,32 +47,46 @@ async function authorized(req,env,id){
   return row.issue;
 }
 export default {async fetch(req,env){
+  let stage="route";
   try{
     const u=new URL(req.url);if(u.protocol!=="https:"&&u.hostname!=="localhost"&&u.hostname!=="127.0.0.1")fail(400,"HTTPS obrigatório.");
     if(u.pathname==="/health"&&req.method==="GET")return json({service:"enderlink-support",api:1});
     const match=/^\/v1\/tickets\/([a-f0-9]{32})(?:\/(messages|close))?$/.exec(u.pathname);
     if(!(u.pathname==="/v1/tickets"&&req.method==="POST")&&!match)fail(404,"Rota não encontrada.");
     if(!env.DB||!env.RATE_SECRET)fail(503,"Suporte ainda não configurado.");
+    stage="rate";
     await rate(env,"ip:"+await ipKey(req,env),90,3600000);
     if(u.pathname==="/v1/tickets"){
+      stage="read-body";
       const j=await body(req);
+      stage="validate-body";
       if(!validId(j.id)||!validToken(j.token))fail(400,"Credencial inválida.");
       const title=textField(j.title,3,100),message=textField(j.message,5,3000),version=textField(j.version,1,60);
+      stage="digest";
       const hash=await digest(j.token);
+      stage="ticket-lookup";
       const existing=await env.DB.prepare("SELECT issue FROM tickets WHERE id=? AND token_hash=?").bind(j.id,hash).first();
       if(existing){if(!existing.issue)fail(409,"Envio anterior ainda não confirmado.");return json({id:j.id,status:"created"});}
+      stage="repo-check";
       await privateRepo(env);
+      stage="create-rate";
       await rate(env,"create:"+await ipKey(req,env),3,86400000);
       await rate(env,"create-global",40,86400000);
+      stage="ticket-reserve";
       const r=await env.DB.prepare("INSERT OR IGNORE INTO tickets(id,token_hash,issue,created_at) VALUES(?,?,NULL,?)").bind(j.id,hash,Date.now()).run();
       if(r.meta.changes!==1)fail(409,"Envio anterior ainda não confirmado.");
       // Keep the reservation on ambiguous failure: do not accidentally create duplicate issues.
+      stage="issue-create";
       const issue=await gh(env,"/issues","POST",{title:"[EnderLink] "+title.replaceAll("@","＠").replace(/[\r\n]/g," "),body:"Ticket: "+j.id+"\nVersão: "+version.replaceAll("@","＠").replace(/[\r\n]/g," ")+"\n\nMensagem do aplicativo:\n"+quote(message)+"\n\nPara responder ao usuário, comece o comentário com Resposta: ."});
+      stage="ticket-confirm";
       await env.DB.prepare("UPDATE tickets SET issue=? WHERE id=? AND token_hash=?").bind(issue.number,j.id,hash).run();
       return json({id:j.id,status:"created"},201);
     }
+    stage="ticket-auth";
     const id=match[1],action=match[2],issue=await authorized(req,env,id);
+    stage="repo-check";
     await privateRepo(env);
+    stage="ticket-operation";
     if(!action&&req.method==="GET"){
       const item=await gh(env,"/issues/"+issue);
       // Only explicitly marked staff comments are exposed; never return internal issue metadata.
@@ -98,7 +112,12 @@ export default {async fetch(req,env){
       return json({status:"closed"});
     }
     fail(405,"Método não permitido.");
-  }catch(e){return e instanceof Fail?json({error:e.message},e.status):json({error:"Suporte temporariamente indisponível."},503);}
+  }catch(e){
+    // Diagnostic stage only; never emit exception messages, headers, IDs or credentials.
+    if(e instanceof Fail){if(e.status>=500)console.warn("EnderLink failure",stage,e.status);return json(e.status>=500?{error:e.message,stage}:{error:e.message},e.status);}
+    console.warn("EnderLink unexpected failure",stage);
+    return json({error:"Suporte temporariamente indisponível.",stage},503);
+  }
 },async scheduled(event,env,ctx){
   // Old pseudonymous rate counters are not needed after their window.
   ctx.waitUntil(env.DB.prepare("DELETE FROM rate_limits WHERE (k LIKE 'ip:%' AND slot<?) OR (k NOT LIKE 'ip:%' AND slot<?)").bind(Math.floor(Date.now()/3600000)-48,Math.floor(Date.now()/86400000)-2).run());
