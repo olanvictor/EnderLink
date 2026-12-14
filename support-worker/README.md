@@ -1,4 +1,4 @@
-# EnderLink Support — Alpha 7 (experimental, not deployed)
+# EnderLink Support — Alpha 7 (experimental, deployed R4)
 
 The Android app must not embed GitHub or Cloudflare tokens. This Worker mediates a **private** GitHub issues repository. D1 stores a random ticket ID, SHA-256 of a random 256-bit ticket credential, issue number, creation time, and bounded pseudonymous rate counters. No automatic logs, IP addresses, accounts, or device identifiers are submitted as ticket content. Cloudflare and GitHub process requests; do not submit personal information or credentials. No payment required by the app; confirm free-tier limits and account eligibility before deploying.
 
@@ -16,5 +16,5 @@ The Android app must not embed GitHub or Cloudflare tokens. This Worker mediates
 - Pending creation is reserved before the GitHub request, so ambiguous failures cannot silently duplicate issues. A maintainer must reconcile an orphan reservation using the ticket ID in GitHub and D1; do not automatically retry creation with a different ID.
 - Ticket access is by random secret; losing app data loses access. Closing is not deletion. An actual deletion/retention workflow and privacy notice must be agreed before public release. Staff can delete issue content and D1 mapping manually on verified request.
 - No push notifications or attachments yet. Manual refresh; replies up to 100 from the first 500 comments. Rate limits: 3 new tickets per pseudonymous IP/day, 40 globally/day, 10 user replies/ticket/day, 90 requests per pseudonymous IP/hour. Shared NAT may share limits; these are basic defenses, not a complete anti-abuse system.
-- No live infrastructure or physical device verification yet. Keep feature disabled until deployment, privacy review, and testing.
+- R4 deployed at https://enderlink-support.playsl3vi.workers.dev; synthetic ticket creation and staff reply retrieval confirmed 2026-12-14 UTC. Android physical tests, live reply/close operations, scheduled cleanup, retention policy and privacy review remain pending. Do not publish the APK yet.
 - `node --test support-worker/test/worker.test.mjs` from repository root runs mocked API checks.
