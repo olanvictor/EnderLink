@@ -53,3 +53,7 @@ Alpha 5 amplia o timeout da sessão virtual de 45 para 90 segundos para clientes
 - Tela de compatibilidade lê relatório público da branch `protocol-status`. Execute o workflow **EnderLink Protocol Watch** manualmente para a primeira coleta; depois a programação ocorre a cada seis horas, sujeita ao agendamento do GitHub. Monitora Java, Bedrock, esquemas Bedrock, NetherNetProxy, Geyser, Floodgate e ViaVersion. Falhas de fontes são marcadas explicitamente. Novas versões e mudanças nos pacotes geram issues de revisão; resultados não garantem compatibilidade.
 - O motor permanece v0.2.1, fixado no mesmo commit da Alpha 5. Nenhuma atualização automática de dependências ou alteração do servidor. Gameplay no PS5 e HTTPS real ainda aguardam validação.
 - Testes do monitor: `python3 scripts/test-protocol-watch.py` (fixtures sem acesso à rede). A primeira execução ao vivo ainda precisa ser validada.
+
+## Alpha 7 — desenvolvimento (não publicado)
+
+Branch experimental `alpha7-support`: tela de atendimento sem cadastro, API HTTPS para tickets privados e preparação de banco D1. A tela permanece desativada até existir um endpoint oficial validado. Sem envio automático de logs; não inclui notificações nem exclusão automática nesta etapa. Veja [implantação e limitações](support-worker/README.md). O motor NetherNet continua intacto; HTTPS Warden e PS5 aguardam teste real. Não criar tag de release antes da revisão.
