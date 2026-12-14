@@ -1,0 +1,103 @@
+package com.olan.enderlink;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.*;
+import org.json.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutorService;
+
+// Disabled until the official Worker is deployed and verified. Never accept a user-supplied URL.
+public final class SupportActivity extends Activity {
+    static final String ENDPOINT = "";
+    private final ExecutorService io=Executors.newSingleThreadExecutor();
+    private SharedPreferences prefs;
+    private LinearLayout body;
+    private EditText title,message;
+    private TextView status;
+    private Button create,refresh,reply,close;
+    private boolean busy;
+    private String id,token;
+    @Override public void onCreate(Bundle b){
+        super.onCreate(b);
+        prefs=getSharedPreferences("support-private",MODE_PRIVATE);
+        id=prefs.getString("id","");token=prefs.getString("token","");
+        ScrollView scroll=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(LinearLayout.VERTICAL);
+        int pad=(int)(20*getResources().getDisplayMetrics().density);body.setPadding(pad,pad,pad,pad);scroll.addView(body);setContentView(scroll);
+        TextView heading=new TextView(this);heading.setText("Suporte EnderLink");heading.setTextSize(25);body.addView(heading);
+        addText("Atendimento sem conta. Envie apenas uma descrição do problema. Não inclua senhas, tokens, IPs, nomes reais ou dados de outras pessoas. Nenhum log é enviado automaticamente. O texto será armazenado no atendimento privado do GitHub por meio do Cloudflare.");
+        status=addText("");
+        if(ENDPOINT.isEmpty()){status.setText("Suporte em preparação. O serviço ainda não está disponível; nenhum dado será enviado.");button("Voltar",this::finish);return;}
+        title=new EditText(this);title.setHint("Assunto");title.setSingleLine(true);title.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});body.addView(title);
+        message=new EditText(this);message.setHint("Descreva o problema ou escreva uma mensagem");message.setMinLines(4);message.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3000)});body.addView(message);
+        create=button("Enviar novo ticket",this::confirmCreate);
+        refresh=button("Consultar respostas",()->perform("GET","",null,false));
+        reply=button("Enviar mensagem",this::sendReply);
+        close=button("Encerrar ticket",()->new AlertDialog.Builder(this).setMessage("Encerrar o ticket? Isso não exclui os dados.").setNegativeButton("Cancelar",null).setPositiveButton("Encerrar",(d,w)->perform("POST","/close",new JSONObject(),false)).show());
+        button("Voltar",this::finish);
+        updateControls();
+        status.setText(id.isEmpty()?"Nenhum ticket neste aparelho.": "Ticket salvo neste aparelho. Consulte as respostas. Se a criação ficou pendente, reenvie com o mesmo assunto e descrição.");
+    }
+    private TextView addText(String s){TextView t=new TextView(this);t.setText(s);t.setTextSize(15);t.setPadding(0,12,0,12);t.setTextIsSelectable(true);body.addView(t);return t;}
+    private Button button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->action.run());body.addView(b);return b;}
+    private void updateControls(){
+        boolean confirmed=prefs.getBoolean("confirmed",false);
+        create.setEnabled(!busy&&!confirmed);refresh.setEnabled(!busy&&!id.isEmpty());reply.setEnabled(!busy&&confirmed);close.setEnabled(!busy&&confirmed);
+    }
+    private void confirmCreate(){
+        if(busy)return;
+        String subject=title.getText().toString().trim(),description=message.getText().toString().trim();
+        if(subject.length()<3||description.length()<5){status.setText("Preencha assunto e descrição.");return;}
+        new AlertDialog.Builder(this).setTitle("Enviar ao suporte?").setMessage("A descrição e a versão do app serão enviadas ao atendimento privado. Não envie dados pessoais. Guarde o acesso neste aparelho; limpar os dados do app elimina sua credencial local.").setNegativeButton("Cancelar",null).setPositiveButton("Enviar",(d,w)->{
+            try{
+                if(id.isEmpty()){id=randomHex(16);token=randomHex(32);if(!prefs.edit().putString("id",id).putString("token",token).commit()){id="";token="";throw new IOException("Não foi possível salvar a credencial.");}}
+                JSONObject data=new JSONObject().put("id",id).put("token",token).put("title",subject).put("message",description).put("version",BuildConfig.VERSION_NAME);
+                perform("POST","",data,true);
+            }catch(Exception e){status.setText("Não foi possível preparar o ticket.");}
+        }).show();
+    }
+    private void sendReply(){String msg=message.getText().toString().trim();if(msg.isEmpty()){status.setText("Escreva a mensagem.");return;}
+        try{perform("POST","/messages",new JSONObject().put("message",msg),false);}catch(JSONException e){status.setText("Mensagem inválida.");}}
+    private static String randomHex(int bytes){byte[] b=new byte[bytes];new SecureRandom().nextBytes(b);StringBuilder s=new StringBuilder();for(byte v:b)s.append(String.format(java.util.Locale.ROOT,"%02x",v&255));return s.toString();}
+    private void perform(String method,String action,JSONObject data,boolean creating){
+        if(busy||id.isEmpty())return;busy=true;updateControls();status.setText("Consultando suporte…");
+        final String ticket=id,secret=token;
+        io.execute(()->{
+            try{
+                JSONObject result=request(method,creating?"/v1/tickets":"/v1/tickets/"+ticket+action,data,secret);
+                runOnUiThread(()->{if(isDestroyed())return;busy=false;
+                    if(creating){prefs.edit().putBoolean("confirmed",true).apply();message.setText("");status.setText("Ticket enviado. Consulte as respostas nesta tela.");}
+                    else if(method.equals("GET")){
+                        prefs.edit().putBoolean("confirmed",true).apply();
+                        StringBuilder s=new StringBuilder("Estado: "+("closed".equals(result.optString("state"))?"Encerrado":"Aberto"));
+                        JSONArray replies=result.optJSONArray("replies");
+                        if(replies==null||replies.length()==0)s.append("\nNenhuma resposta ainda.");
+                        else for(int i=0;i<replies.length();i++){JSONObject x=replies.optJSONObject(i);if(x!=null)s.append("\n\n").append(x.optString("date")).append("\n").append(x.optString("text"));}
+                        status.setText(s.toString());
+                    }else if(action.equals("/close"))status.setText("Ticket encerrado. Dados não foram excluídos.");
+                    else{message.setText("");status.setText("Mensagem enviada.");}
+                    updateControls();
+                });
+            }catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText(e instanceof IOException?e.getMessage():"Não foi possível consultar o suporte.");updateControls();});}
+        });
+    }
+    private static JSONObject request(String method,String path,JSONObject data,String secret)throws Exception{
+        URL url=new URL(ENDPOINT+path);if(!url.getProtocol().equals("https"))throw new IOException("HTTPS obrigatório.");
+        javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)url.openConnection();
+        try{
+            c.setInstanceFollowRedirects(false);c.setConnectTimeout(10000);c.setReadTimeout(15000);c.setRequestMethod(method);c.setRequestProperty("Accept","application/json");c.setRequestProperty("Authorization","Bearer "+secret);
+            if(data!=null){byte[] raw=data.toString().getBytes(StandardCharsets.UTF_8);c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");c.setFixedLengthStreamingMode(raw.length);try(OutputStream out=c.getOutputStream()){out.write(raw);}}
+            int code=c.getResponseCode();
+            if(code<200||code>=300){if(code==429)throw new IOException("Limite temporário de solicitações. Tente mais tarde.");if(code==409)throw new IOException("Ticket pendente ou encerrado. Não crie duplicatas.");if(code==404)throw new IOException("Ticket não localizado.");throw new IOException("Suporte indisponível (HTTP "+code+").");}
+            return new JSONObject(new String(NetStatus.read(c.getInputStream(),524288),StandardCharsets.UTF_8));
+        }finally{c.disconnect();}
+    }
+    @Override protected void onDestroy(){io.shutdownNow();super.onDestroy();}
+}
