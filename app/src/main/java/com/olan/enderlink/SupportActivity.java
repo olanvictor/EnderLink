@@ -24,8 +24,12 @@ public final class SupportActivity extends Activity {
     private TextView status;
     private Button create,refresh,reply,close,newTicket;
     private boolean busy;
+    private Switch notifyReplies;
     private String id,token;
     @Override public void onCreate(Bundle b){
+        android.content.SharedPreferences settings=getSharedPreferences("settings",MODE_PRIVATE);
+        String theme=settings.getString("theme","Escuro");
+        if(theme.equals("Claro")||(theme.equals("Sistema")&&(getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_NIGHT_MASK)!=android.content.res.Configuration.UI_MODE_NIGHT_YES))setTheme(android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(b);
         prefs=getSharedPreferences("support-private",MODE_PRIVATE);
         id=prefs.getString("id","");token=prefs.getString("token","");
@@ -33,6 +37,7 @@ public final class SupportActivity extends Activity {
         int pad=(int)(20*getResources().getDisplayMetrics().density);body.setPadding(pad,pad,pad,pad);scroll.addView(body);setContentView(scroll);
         TextView heading=new TextView(this);heading.setText("Suporte EnderLink");heading.setTextSize(25);body.addView(heading);
         addText("Atendimento sem conta. Envie apenas uma descrição do problema. Não inclua senhas, tokens, IPs, nomes reais ou dados de outras pessoas. Nenhum log é enviado automaticamente. O texto será armazenado no atendimento privado do GitHub por meio do Cloudflare.");
+        button("Privacidade do suporte",()->startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/olanvictor/EnderLink/blob/main/PRIVACY.md"))));
         status=addText("");
         if(ENDPOINT.isEmpty()){status.setText("Suporte em preparação. O serviço ainda não está disponível; nenhum dado será enviado.");button("Voltar",this::finish);return;}
         title=new EditText(this);title.setHint("Assunto");title.setSingleLine(true);title.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(100)});body.addView(title);
@@ -42,10 +47,16 @@ public final class SupportActivity extends Activity {
         reply=button("Enviar mensagem",this::sendReply);
         close=button("Encerrar ticket",()->new AlertDialog.Builder(this).setMessage("Encerrar o ticket? Isso não exclui os dados.").setNegativeButton("Cancelar",null).setPositiveButton("Encerrar",(d,w)->perform("POST","/close",new JSONObject(),false)).show());
         newTicket=button("Iniciar outro ticket",this::resetClosedTicket);
+        notifyReplies=new Switch(this);notifyReplies.setText("Avisar sobre novas respostas (opcional)");notifyReplies.setChecked(prefs.getBoolean("notify",false));body.addView(notifyReplies);
+        notifyReplies.setOnCheckedChangeListener((v,checked)->{prefs.edit().putBoolean("notify",checked).apply();if(checked&&android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},73);SupportJob.schedule(this);});
+        addText("Quando ativado, consulta seu ticket aproximadamente a cada 6 horas, conforme o Android permitir. O aviso não mostra a mensagem. Sem serviço de push externo.");
         button("Voltar",this::finish);
         updateControls();
+        SupportJob.schedule(this);
         status.setText(id.isEmpty()?"Nenhum ticket neste aparelho.": "Ticket salvo neste aparelho. Consulte as respostas. Se a criação ficou pendente, reenvie com o mesmo assunto e descrição.");
     }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){super.onRequestPermissionsResult(code,permissions,results);if(code==73){if(!SupportJob.permitted(this))notifyReplies.setChecked(false);SupportJob.schedule(this);}}
+    @Override protected void onResume(){super.onResume();if(prefs!=null)SupportJob.schedule(this);}
     private TextView addText(String s){TextView t=new TextView(this);t.setText(s);t.setTextSize(15);t.setPadding(0,12,0,12);t.setTextIsSelectable(true);body.addView(t);return t;}
     private Button button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->action.run());body.addView(b);return b;}
     private void updateControls(){
@@ -55,7 +66,7 @@ public final class SupportActivity extends Activity {
     }
     private void resetClosedTicket(){
         if(busy||!prefs.getBoolean("closed",false))return;
-        new AlertDialog.Builder(this).setTitle("Iniciar outro ticket?").setMessage("O ticket anterior permanece no atendimento privado, mas você perderá o acesso a ele neste aparelho. Isso não exclui os dados.").setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->{if(prefs.edit().clear().commit()){id="";token="";title.setText("");message.setText("");status.setText("Nenhum ticket neste aparelho.");updateControls();}else status.setText("Não foi possível limpar a credencial local.");}).show();
+        new AlertDialog.Builder(this).setTitle("Iniciar outro ticket?").setMessage("O ticket anterior permanece no atendimento privado, mas você perderá o acesso a ele neste aparelho. Isso não exclui os dados.").setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->{if(prefs.edit().clear().commit()){id="";token="";notifyReplies.setChecked(false);SupportJob.schedule(this);getSystemService(android.app.NotificationManager.class).cancel(73);title.setText("");message.setText("");status.setText("Nenhum ticket neste aparelho.");updateControls();}else status.setText("Não foi possível limpar a credencial local.");}).show();
     }
     private void confirmCreate(){
         if(busy)return;
@@ -81,7 +92,8 @@ public final class SupportActivity extends Activity {
                 runOnUiThread(()->{if(isDestroyed())return;busy=false;
                     if(creating){prefs.edit().putBoolean("confirmed",true).putBoolean("closed",false).apply();message.setText("");status.setText("Ticket enviado. Consulte as respostas nesta tela.");}
                     else if(method.equals("GET")){
-                        prefs.edit().putBoolean("confirmed",true).putBoolean("closed","closed".equals(result.optString("state"))).apply();
+                        prefs.edit().putBoolean("confirmed",true).putBoolean("closed","closed".equals(result.optString("state"))).putString("seenReply",SupportJob.latest(result)).apply();
+                        getSystemService(android.app.NotificationManager.class).cancel(73);
                         StringBuilder s=new StringBuilder("Estado: "+("closed".equals(result.optString("state"))?"Encerrado":"Aberto"));
                         JSONArray replies=result.optJSONArray("replies");
                         if(replies==null||replies.length()==0)s.append("\nNenhuma resposta ainda.");
@@ -89,12 +101,13 @@ public final class SupportActivity extends Activity {
                         status.setText(s.toString());
                     }else if(action.equals("/close")){prefs.edit().putBoolean("closed",true).apply();status.setText("Ticket encerrado. Dados não foram excluídos.");}
                     else{message.setText("");status.setText("Mensagem enviada.");}
+                    SupportJob.schedule(this);
                     updateControls();
                 });
             }catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;busy=false;status.setText(e instanceof IOException?e.getMessage():"Não foi possível consultar o suporte.");updateControls();});}
         });
     }
-    private static JSONObject request(String method,String path,JSONObject data,String secret)throws Exception{
+    static JSONObject request(String method,String path,JSONObject data,String secret)throws Exception{
         URL url=new URL(ENDPOINT+path);if(!url.getProtocol().equals("https"))throw new IOException("HTTPS obrigatório.");
         javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)url.openConnection();
         try{
