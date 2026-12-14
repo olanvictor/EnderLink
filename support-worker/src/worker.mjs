@@ -1,5 +1,6 @@
 // EnderLink support MVP. No logs, accounts, or automatic telemetry.
-const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff"}});
+const REVISION="alpha7-support-r4";
+const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store","x-content-type-options":"nosniff","x-enderlink-revision":REVISION}});
 class Fail extends Error {constructor(status,message){super(message);this.status=status;}}
 const fail=(s,m)=>{throw new Fail(s,m)};
 const enc=new TextEncoder();
@@ -41,6 +42,7 @@ async function gh(env,path,method="GET",data){
 async function privateRepo(env){
   if(!env.DB||!env.GITHUB_TOKEN||!env.RATE_SECRET||!env.STAFF_LOGIN||!/^olanvictor\/EnderLink-Support$/i.test(env.SUPPORT_REPO||""))fail(503,"Suporte ainda não configurado.");
   const repo=await gh(env,"");
+  if(!repo||typeof repo!=="object")fail(503,"Metadados do GitHub inválidos.");
   if(repo.private!==true||repo.visibility!=="private"||repo.has_issues!==true)fail(503,"Suporte indisponível por segurança.");
 }
 async function rate(env,key,limit,period){
@@ -65,7 +67,7 @@ export default {async fetch(req,env){
   let stage="route";
   try{
     const u=new URL(req.url);if(u.protocol!=="https:"&&u.hostname!=="localhost"&&u.hostname!=="127.0.0.1")fail(400,"HTTPS obrigatório.");
-    if(u.pathname==="/health"&&req.method==="GET")return json({service:"enderlink-support",api:1});
+    if(u.pathname==="/health"&&req.method==="GET")return json({service:"enderlink-support",api:1,revision:REVISION});
     const match=/^\/v1\/tickets\/([a-f0-9]{32})(?:\/(messages|close))?$/.exec(u.pathname);
     if(!(u.pathname==="/v1/tickets"&&req.method==="POST")&&!match)fail(404,"Rota não encontrada.");
     if(!env.DB||!env.RATE_SECRET)fail(503,"Suporte ainda não configurado.");
