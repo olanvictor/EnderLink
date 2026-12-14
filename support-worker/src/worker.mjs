@@ -19,9 +19,24 @@ async function body(req){
   try{const j=JSON.parse(new TextDecoder().decode(all));if(!j||typeof j!=="object"||Array.isArray(j))throw Error();return j;}catch{fail(400,"JSON inválido.");}
 }
 async function gh(env,path,method="GET",data){
-  const response=await fetch("https://api.github.com/repos/"+env.SUPPORT_REPO+path,{method,redirect:"error",headers:{"accept":"application/vnd.github+json","authorization":"Bearer "+env.GITHUB_TOKEN,"user-agent":"EnderLink-Support","x-github-api-version":"2022-11-28","content-type":"application/json"},...(data?{body:JSON.stringify(data)}:{})});
-  if(!response.ok){console.warn("EnderLink upstream HTTP",response.status);fail(502,"Suporte temporariamente indisponível.");}
-  return response.json();
+  const token=String(env.GITHUB_TOKEN||"").trim();
+  // Reject malformed credentials locally without revealing their contents.
+  if(!/^[A-Za-z0-9_]+$/.test(token))fail(503,"Formato do secret GITHUB_TOKEN inválido.");
+  const headers={"accept":"application/vnd.github+json","authorization":"Bearer "+token,"user-agent":"EnderLink-Support","x-github-api-version":"2022-11-28"};
+  const options={method,redirect:"manual",headers};
+  if(data!==undefined){headers["content-type"]="application/json";options.body=JSON.stringify(data);}
+  let response;
+  try{response=await fetch("https://api.github.com/repos/"+env.SUPPORT_REPO+path,options);}
+  catch(e){
+    // Only a fixed allowlist of categories; no raw exception, request, token or URL.
+    const msg=String(e?.message||"").toLowerCase();
+    const category=/header|byte|string|character/.test(msg)?"headers":/redirect/.test(msg)?"redirect":/timeout|timed out/.test(msg)?"timeout":/dns|resolve/.test(msg)?"dns":/tls|ssl|certificate/.test(msg)?"tls":"network";
+    console.warn("EnderLink GitHub fetch failure",category);
+    fail(503,"Falha na consulta GitHub ("+category+").");
+  }
+  if(!response.ok){console.warn("EnderLink upstream HTTP",response.status);fail(502,"GitHub respondeu HTTP "+response.status+".");}
+  try{return await response.json();}
+  catch{console.warn("EnderLink GitHub invalid JSON");fail(503,"Resposta GitHub não é JSON válido.");}
 }
 async function privateRepo(env){
   if(!env.DB||!env.GITHUB_TOKEN||!env.RATE_SECRET||!env.STAFF_LOGIN||!/^olanvictor\/EnderLink-Support$/i.test(env.SUPPORT_REPO||""))fail(503,"Suporte ainda não configurado.");
