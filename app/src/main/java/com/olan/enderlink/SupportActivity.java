@@ -14,15 +14,15 @@ import java.security.SecureRandom;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
-// Disabled until the official Worker is deployed and verified. Never accept a user-supplied URL.
+// Official HTTPS endpoint, validated with a synthetic ticket. Never accept a user-supplied URL.
 public final class SupportActivity extends Activity {
-    static final String ENDPOINT = "";
+    static final String ENDPOINT = "https://enderlink-support.playsl3vi.workers.dev";
     private final ExecutorService io=Executors.newSingleThreadExecutor();
     private SharedPreferences prefs;
     private LinearLayout body;
     private EditText title,message;
     private TextView status;
-    private Button create,refresh,reply,close;
+    private Button create,refresh,reply,close,newTicket;
     private boolean busy;
     private String id,token;
     @Override public void onCreate(Bundle b){
@@ -41,6 +41,7 @@ public final class SupportActivity extends Activity {
         refresh=button("Consultar respostas",()->perform("GET","",null,false));
         reply=button("Enviar mensagem",this::sendReply);
         close=button("Encerrar ticket",()->new AlertDialog.Builder(this).setMessage("Encerrar o ticket? Isso não exclui os dados.").setNegativeButton("Cancelar",null).setPositiveButton("Encerrar",(d,w)->perform("POST","/close",new JSONObject(),false)).show());
+        newTicket=button("Iniciar outro ticket",this::resetClosedTicket);
         button("Voltar",this::finish);
         updateControls();
         status.setText(id.isEmpty()?"Nenhum ticket neste aparelho.": "Ticket salvo neste aparelho. Consulte as respostas. Se a criação ficou pendente, reenvie com o mesmo assunto e descrição.");
@@ -49,7 +50,12 @@ public final class SupportActivity extends Activity {
     private Button button(String s,Runnable action){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->action.run());body.addView(b);return b;}
     private void updateControls(){
         boolean confirmed=prefs.getBoolean("confirmed",false);
-        create.setEnabled(!busy&&!confirmed);refresh.setEnabled(!busy&&!id.isEmpty());reply.setEnabled(!busy&&confirmed);close.setEnabled(!busy&&confirmed);
+        boolean closed=prefs.getBoolean("closed",false);
+        create.setEnabled(!busy&&!confirmed);refresh.setEnabled(!busy&&!id.isEmpty());reply.setEnabled(!busy&&confirmed&&!closed);close.setEnabled(!busy&&confirmed&&!closed);newTicket.setEnabled(!busy&&confirmed&&closed);
+    }
+    private void resetClosedTicket(){
+        if(busy||!prefs.getBoolean("closed",false))return;
+        new AlertDialog.Builder(this).setTitle("Iniciar outro ticket?").setMessage("O ticket anterior permanece no atendimento privado, mas você perderá o acesso a ele neste aparelho. Isso não exclui os dados.").setNegativeButton("Cancelar",null).setPositiveButton("Continuar",(d,w)->{if(prefs.edit().clear().commit()){id="";token="";title.setText("");message.setText("");status.setText("Nenhum ticket neste aparelho.");updateControls();}else status.setText("Não foi possível limpar a credencial local.");}).show();
     }
     private void confirmCreate(){
         if(busy)return;
@@ -73,15 +79,15 @@ public final class SupportActivity extends Activity {
             try{
                 JSONObject result=request(method,creating?"/v1/tickets":"/v1/tickets/"+ticket+action,data,secret);
                 runOnUiThread(()->{if(isDestroyed())return;busy=false;
-                    if(creating){prefs.edit().putBoolean("confirmed",true).apply();message.setText("");status.setText("Ticket enviado. Consulte as respostas nesta tela.");}
+                    if(creating){prefs.edit().putBoolean("confirmed",true).putBoolean("closed",false).apply();message.setText("");status.setText("Ticket enviado. Consulte as respostas nesta tela.");}
                     else if(method.equals("GET")){
-                        prefs.edit().putBoolean("confirmed",true).apply();
+                        prefs.edit().putBoolean("confirmed",true).putBoolean("closed","closed".equals(result.optString("state"))).apply();
                         StringBuilder s=new StringBuilder("Estado: "+("closed".equals(result.optString("state"))?"Encerrado":"Aberto"));
                         JSONArray replies=result.optJSONArray("replies");
                         if(replies==null||replies.length()==0)s.append("\nNenhuma resposta ainda.");
                         else for(int i=0;i<replies.length();i++){JSONObject x=replies.optJSONObject(i);if(x!=null)s.append("\n\n").append(x.optString("date")).append("\n").append(x.optString("text"));}
                         status.setText(s.toString());
-                    }else if(action.equals("/close"))status.setText("Ticket encerrado. Dados não foram excluídos.");
+                    }else if(action.equals("/close")){prefs.edit().putBoolean("closed",true).apply();status.setText("Ticket encerrado. Dados não foram excluídos.");}
                     else{message.setText("");status.setText("Mensagem enviada.");}
                     updateControls();
                 });
