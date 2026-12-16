@@ -1,17 +1,17 @@
 {
   "schema": 1,
-  "checked_at": "2026-12-15T14:05:41+00:00",
+  "checked_at": "2026-12-16T08:41:24+00:00",
   "sources": {
     "java": {
       "value": "26.4",
       "ok": true
     },
     "bedrock": {
-      "value": "26.70",
+      "value": "26.71",
       "ok": true
     },
     "bedrock_schema": {
-      "value": "v1.26.70",
+      "value": "v1.26.71",
       "ok": true
     },
     "nethernetproxy": {
@@ -19,7 +19,7 @@
       "ok": true
     },
     "geyser": {
-      "value": "2.12.2-b1336",
+      "value": "2.12.2-b1338",
       "ok": true
     },
     "floodgate": {
