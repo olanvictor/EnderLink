@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "checked_at": "2026-12-17T13:21:21+00:00",
+  "checked_at": "2026-12-17T22:13:02+00:00",
   "sources": {
     "java": {
-      "value": "26.4",
+      "value": "26.4.1",
       "ok": true
     },
     "bedrock": {
