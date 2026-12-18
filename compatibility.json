@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "checked_at": "2026-12-18T12:57:37+00:00",
+  "checked_at": "2026-12-18T22:09:03+00:00",
   "sources": {
     "java": {
       "value": "26.4.1",
@@ -19,7 +19,7 @@
       "ok": true
     },
     "geyser": {
-      "value": "2.12.2-b1343",
+      "value": "2.12.2-b1344",
       "ok": true
     },
     "floodgate": {
