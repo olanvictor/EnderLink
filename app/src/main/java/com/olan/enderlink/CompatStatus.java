@@ -4,7 +4,7 @@ import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
 final class CompatStatus {
-    static final String LOCAL="Motor integrado: NetherNetProxy v0.2.1\nMinecraft Bedrock 26.70 / protocolo 2259: Windows testado; PS5 transferiu, mas login remoto falhou.\nPS4, Xbox e Switch: ainda não validados.\nJava: depende do Geyser ou do servidor de destino.";
+    static final String LOCAL="Motor integrado: NetherNetProxy pós-v0.2.1 (c8173c9; dependências de rede atualizadas)\nMinecraft Bedrock 26.70 / protocolo 2259: Windows testado na Alpha 3; PS5 transferiu, mas login remoto falhou.\nBedrock 26.71: versão observada; teste físico pendente.\nPS4, Xbox e Switch: ainda não validados.\nJava: depende do Geyser ou do servidor de destino.";
     static String fetch()throws Exception{
         HttpURLConnection c=Updater.https("https://raw.githubusercontent.com/"+UpdateRules.REPO+"/protocol-status/compatibility.json");
         try{

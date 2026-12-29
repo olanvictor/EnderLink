@@ -13,5 +13,10 @@ public final class ServerSpec {
         if(!java.util.Arrays.asList("PS5","PS4","Xbox","Switch").contains(console))throw new IllegalArgumentException("Console inválido.");
         if(!mode.equals("NetherNet")&&!mode.equals("RakNet"))throw new IllegalArgumentException("Protocolo inválido."); this.console=console;this.mode=mode;
     }
+    // Aternos routes Bedrock/NetherNet by hostname on its shared port.
+    // Keep the value entered by the user until they choose to change it.
+    public boolean needsAternosPortHint() {
+        return mode.equals("NetherNet") && host.endsWith(".aternos.me") && port != 19132;
+    }
     public String endpoint(){return host+":"+port;}
 }

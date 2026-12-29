@@ -10,6 +10,8 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      alpha7: ${{ steps.alpha7.outputs.publish }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -35,8 +37,19 @@ jobs:
         with:
           name: EnderLink-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-      - name: Signed release candidate (tag only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Authorize this protected Alpha 7 merge only
+        id: alpha7
+        if: >-
+          github.repository == 'olanvictor/EnderLink' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          github.event.before == '8ed04ee827b94178c6a34f685a536398a38395c6' &&
+          startsWith(github.event.head_commit.message, 'Release EnderLink v0.1.0-alpha.7')
+        run: |
+          test "$(git rev-parse HEAD:app)" = '27463b8875cfa33e2f04c667b723e6d190c7806f'
+          test "$(git rev-parse HEAD:scripts)" = 'a274bb390c6bd2dfabf8e6e8a0229c391bdf34fc'
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Signed release candidate
+        if: startsWith(github.ref, 'refs/tags/v') || steps.alpha7.outputs.publish == 'true'
         env:
           KEYSTORE_B64: ${{ secrets.ENDERLINK_KEYSTORE_B64 }}
           ENDERLINK_STORE_PASSWORD: ${{ secrets.ENDERLINK_STORE_PASSWORD }}
@@ -57,7 +70,7 @@ jobs:
           printf '{"versionCode":%s}\n' "$vc" > "release/EnderLink-vc${vc}.json"
           (cd release && sha256sum EnderLink.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || steps.alpha7.outputs.publish == 'true'
         with:
           name: EnderLink-signed-candidate
           path: release/
@@ -76,3 +89,70 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease --title "EnderLink $TAG" --notes 'Experimental; publish only after device and console tests.'
+  check-alpha7:
+    needs: build
+    if: >-
+      needs.build.outputs.alpha7 == 'true' ||
+      (github.event_name == 'pull_request' && github.head_ref == 'release/alpha7-connectivity')
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools build-tools;35.0.0'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.build.outputs.alpha7 == 'true' && 'EnderLink-signed-candidate' || 'EnderLink-debug' }}
+          path: apk
+      - name: Check APK and launch on Android 11
+        run: bash .github/check-alpha7.sh ${{ needs.build.outputs.alpha7 == 'true' && 'signed' || 'debug' }}
+  publish-alpha7:
+    needs: [build, check-alpha7]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.build.outputs.alpha7 == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: EnderLink-signed-candidate
+          path: release
+      - name: Publish only the verified Alpha 7 prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v0.1.0-alpha.7
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum --check SHA256SUMS
+          jq -e '.versionCode == 7' EnderLink-vc7.json
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq 'length')" = 0
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '[.[]|select(.tag_name=="v0.1.0-alpha.7")]|length')" = 0
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          **EnderLink para Android · versão experimental**
+
+          - Aternos com NetherNet agora sugere a porta Bedrock 19132 antes de conectar ou diagnosticar. A troca depende da sua confirmação.
+          - Mais tempo para o servidor responder e mensagens distintas para timeout e falha de certificado.
+          - Bibliotecas de rede Pion atualizadas.
+
+          Para atualizar pelo EnderLink, encerre a conexão e abra **Ajustes → Incluir versões experimentais → Verificar atualizações → Baixar e instalar**. Para a primeira instalação, baixe **EnderLink.apk**.
+
+          A entrada em partida pelo Xbox com Bedrock 26.71 continua experimental. O suporte por tickets ficou fora desta versão.
+          NOTES
+          gh release create "$TAG" EnderLink.apk EnderLink-vc7.json SHA256SUMS -R "$GITHUB_REPOSITORY" --draft --prerelease --target "$GITHUB_SHA" --title "EnderLink $TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          rid=$(jq -er --arg tag "$TAG" --arg sha "$GITHUB_SHA" '.[]|select(.tag_name==$tag and .draft and .prerelease and .target_commitish==$sha)|.id' "$RUNNER_TEMP/releases.json")
+          test -n "$rid"
+          for file in EnderLink.apk EnderLink-vc7.json SHA256SUMS; do
+            digest="sha256:$(sha256sum "$file" | cut -d" " -f1)"
+            jq -e --argjson rid "$rid" --arg name "$file" --arg hash "$digest" --argjson size "$(stat -c%s "$file")" '.[]|select(.id==$rid)|(.assets|length==3) and any(.assets[]; .name==$name and .state=="uploaded" and .digest==$hash and .size==$size)' "$RUNNER_TEMP/releases.json"
+          done
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$rid" -F draft=false -F prerelease=true -f make_latest=false --jq '.html_url'
