@@ -1,0 +1,13 @@
+name = "enderlink-support"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+[vars]
+SUPPORT_REPO = "olanvictor/EnderLink-Support"
+STAFF_LOGIN = "olanvictor"
+[[d1_databases]]
+binding = "DB"
+database_name = "enderlink-support"
+database_id = "REPLACE_WITH_YOUR_D1_ID"
+[triggers]
+crons = ["0 3 * * *"]
