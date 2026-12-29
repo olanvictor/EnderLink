@@ -5,7 +5,8 @@ NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
 : "${NDK:?Defina ANDROID_NDK_HOME}"
 BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
 UP=$(mktemp -d); trap 'rm -rf "$UP"' EXIT
-SHA=2dd77a2c34402c264b5da4b495ce7adc0a32b390
+# Reviewed upstream post-v0.2.1 commit: Pion SCTP and transport patch updates; no packet template changes.
+SHA=c8173c9c91a552dd12f46f7f377fb44b7a651294
 git -C "$UP" init -q
 git -C "$UP" fetch --depth 1 https://github.com/FlowLabsWorks/NetherNetProxy.git "$SHA"
 git -C "$UP" checkout -q --detach FETCH_HEAD
@@ -82,5 +83,19 @@ for spec in 'arm64-v8a arm64 aarch64-linux-android26-clang' 'armeabi-v7a arm arm
 done
 mkdir -p "$ROOT/app/src/main/assets/upstream"
 cp LICENSE "$ROOT/app/src/main/assets/upstream/NetherNetProxy-LICENSE.txt"
-# List transitive modules for license review before public distribution.
-go list -m all > "$ROOT/app/src/main/assets/upstream/dependencies.txt"
+# Use the actual module versions and license files linked in this build.
+assets="$ROOT/app/src/main/assets/upstream"
+go list -m all > "$assets/dependencies.txt"
+cp "$(go env GOROOT)/LICENSE" "$assets/Go-LICENSE.txt"
+go list -deps -f '{{if .Module}}{{if not .Module.Main}}{{.Module.Path}} {{.Module.Version}} {{.Module.Dir}}{{end}}{{end}}' ./cmd/nethernet-proxy | sed '/^$/d' | sort -u > "$UP/linked-modules.txt"
+test -s "$UP/linked-modules.txt"
+while read -r module version dir; do
+  license=
+  for file in LICENSE LICENSE.txt LICENSE.md; do
+    if [[ -f "$dir/$file" ]]; then license="$dir/$file"; break; fi
+  done
+  test -n "$license" || { echo "Missing license for $module $version" >&2; exit 1; }
+  printf '%s %s\n\n' "$module" "$version"
+  cat "$license"
+  printf '\n\n'
+done < "$UP/linked-modules.txt" > "$assets/THIRD_PARTY_NOTICES.txt"
