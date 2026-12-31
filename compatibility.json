@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "checked_at": "2026-12-31T06:41:19+00:00",
+  "checked_at": "2026-12-31T19:57:38+00:00",
   "sources": {
     "java": {
       "value": "26.4.1",
@@ -15,7 +15,7 @@
       "ok": true
     },
     "nethernetproxy": {
-      "value": "v0.2.1",
+      "value": "v0.3.0",
       "ok": true
     },
     "geyser": {
